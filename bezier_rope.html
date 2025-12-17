@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Interactive Bézier Rope</title>
+<style>
+  body { margin: 0; background: #0f0f0f; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<script>
+/* ---------- Setup ---------- */
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+resize();
+window.addEventListener("resize", resize);
+
+function resize() {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+}
+
+/* ---------- Vector Utils ---------- */
+const vec = (x,y)=>({x,y});
+const add = (a,b)=>vec(a.x+b.x,a.y+b.y);
+const sub = (a,b)=>vec(a.x-b.x,a.y-b.y);
+const mul = (a,s)=>vec(a.x*s,a.y*s);
+const len = v=>Math.hypot(v.x,v.y);
+const norm = v=>{ const l=len(v)||1; return mul(v,1/l); };
+
+/* ---------- Control Points ---------- */
+const P0 = vec(100, canvas.height/2);
+const P3 = vec(canvas.width-100, canvas.height/2);
+
+let P1 = vec(canvas.width/3, canvas.height/2 - 120);
+let P2 = vec(canvas.width*2/3, canvas.height/2 + 120);
+
+let v1 = vec(0,0), v2 = vec(0,0);
+let target = vec(P1.x, P1.y);
+
+/* ---------- Physics Params ---------- */
+const k = 0.015;
+const damping = 0.85;
+
+/* ---------- Mouse Input ---------- */
+canvas.addEventListener("mousemove", e => {
+  target.x = e.clientX;
+  target.y = e.clientY;
+});
+
+/* ---------- Bézier Math ---------- */
+function bezier(t) {
+  const u = 1 - t;
+  return add(
+    add(
+      add(mul(P0, u*u*u), mul(P1, 3*u*u*t)),
+      mul(P2, 3*u*t*t)
+    ),
+    mul(P3, t*t*t)
+  );
+}
+
+function tangent(t) {
+  const u = 1 - t;
+  return add(
+    add(mul(sub(P1,P0), 3*u*u),
+        mul(sub(P2,P1), 6*u*t)),
+    mul(sub(P3,P2), 3*t*t)
+  );
+}
+
+/* ---------- Update ---------- */
+function update() {
+  // spring motion
+  let a1 = sub(target, P1);
+  a1 = sub(mul(a1, k), mul(v1, damping));
+  v1 = add(v1, a1);
+  P1 = add(P1, v1);
+
+  let a2 = sub(P1, P2);
+  a2 = sub(mul(a2, k*0.6), mul(v2, damping));
+  v2 = add(v2, a2);
+  P2 = add(P2, v2);
+}
+
+/* ---------- Draw ---------- */
+function draw() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // curve
+  ctx.beginPath();
+  for(let t=0;t<=1;t+=0.01){
+    const p = bezier(t);
+    t===0 ? ctx.moveTo(p.x,p.y) : ctx.lineTo(p.x,p.y);
+  }
+  ctx.strokeStyle = "#00ffd5";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // tangents
+  for(let t=0;t<=1;t+=0.1){
+    const p = bezier(t);
+    const tan = norm(tangent(t));
+    ctx.beginPath();
+    ctx.moveTo(p.x,p.y);
+    ctx.lineTo(p.x+tan.x*25, p.y+tan.y*25);
+    ctx.strokeStyle = "#ffcc00";
+    ctx.stroke();
+  }
+
+  // control points
+  [P0,P1,P2,P3].forEach(p=>{
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,6,0,Math.PI*2);
+    ctx.fillStyle="#ffffff";
+    ctx.fill();
+  });
+}
+
+/* ---------- Loop ---------- */
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
